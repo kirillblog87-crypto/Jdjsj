@@ -1,0 +1,49 @@
+name: Build casino
+
+# Ручной запуск: вкладка Actions -> Build casino -> Run workflow.
+# Также собирается при каждом изменении папки apps/casino.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apps/casino/**"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: resvg (for the icon)
+        run: cargo install resvg --locked
+
+      - name: Check listing (store.toml, store.md)
+        continue-on-error: true
+        run: make check
+
+      - name: Host tests
+        continue-on-error: true
+        run: make test APP=casino
+
+      - name: Build .wp2app
+        run: make build APP=casino
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: casino-wp2app
+          path: target/casino.wp2app
+          if-no-files-found: error
