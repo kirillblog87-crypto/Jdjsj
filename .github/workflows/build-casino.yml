@@ -1,7 +1,5 @@
 name: Build casino
 
-# Ручной запуск: вкладка Actions -> Build casino -> Run workflow.
-# Также собирается при каждом изменении папки apps/casino.
 on:
   workflow_dispatch:
   push:
@@ -12,8 +10,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout (your repo)
         uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: Check casino folder exists
+        run: ls -la mine/apps/casino mine/apps/casino/src
+
+      - name: Checkout fmctools/apps (build system + SDK pin)
+        run: git clone --depth 1 https://github.com/fmctools/apps.git upstream
+
+      - name: Copy casino into upstream
+        run: |
+          rm -rf upstream/apps/casino
+          cp -r mine/apps/casino upstream/apps/casino
 
       - name: Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -21,29 +32,32 @@ jobs:
           targets: thumbv7em-none-eabi
           components: llvm-tools
 
-      - name: Cargo cache
-        uses: Swatinem/rust-cache@v2
-
       - name: uv
         uses: astral-sh/setup-uv@v5
+
+      - name: System tools
+        run: sudo apt-get update && sudo apt-get install -y llvm
 
       - name: resvg (for the icon)
         run: cargo install resvg --locked
 
-      - name: Check listing (store.toml, store.md)
+      - name: Doctor
+        working-directory: upstream
         continue-on-error: true
-        run: make check
+        run: make doctor
 
       - name: Host tests
+        working-directory: upstream
         continue-on-error: true
         run: make test APP=casino
 
       - name: Build .wp2app
+        working-directory: upstream
         run: make build APP=casino
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
           name: casino-wp2app
-          path: target/casino.wp2app
+          path: upstream/target/casino.wp2app
           if-no-files-found: error
