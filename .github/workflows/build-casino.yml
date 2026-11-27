@@ -1,0 +1,72 @@
+name: Build casino
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (your repo)
+        uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: Get casino sources (folder or zip)
+        run: |
+          mkdir -p src_casino
+          if [ -d mine/apps/casino ]; then
+            cp -r mine/apps/casino/. src_casino/
+          else
+            Z=$(ls mine/*.zip | head -n1)
+            echo "Using zip: $Z"
+            mkdir -p unz
+            unzip -q "$Z" -d unz
+            cp -r unz/apps/casino/. src_casino/
+          fi
+          ls -la src_casino src_casino/src
+
+      - name: Checkout fmctools/apps (build system + SDK pin)
+        run: git clone --depth 1 https://github.com/fmctools/apps.git upstream
+
+      - name: Copy casino into upstream
+        run: |
+          rm -rf upstream/apps/casino
+          mkdir -p upstream/apps/casino
+          cp -r src_casino/. upstream/apps/casino/
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabi
+          components: llvm-tools
+
+      - name: uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: System tools
+        run: sudo apt-get update && sudo apt-get install -y llvm
+
+      - name: resvg (for the icon)
+        run: cargo install resvg --locked
+
+      - name: Doctor
+        working-directory: upstream
+        continue-on-error: true
+        run: make doctor
+
+      - name: Host tests
+        working-directory: upstream
+        continue-on-error: true
+        run: make test APP=casino
+
+      - name: Build .wp2app
+        working-directory: upstream
+        run: make build APP=casino
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: casino-wp2app
+          path: upstream/target/casino.wp2app
+          if-no-files-found: error
